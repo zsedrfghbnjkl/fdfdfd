@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>DiscordFactory — Banner 1920×60</title>
+  <style>
+    /* Reset / page layout */
+    html,body{height:100%;margin:0;background:#0b0b0d;display:flex;align-items:center;justify-content:center}
+    /* Keep the canvas crisp but allow scaling on smaller screens */
+    .banner-wrap{width:100%;max-width:1920px;padding:10px;box-sizing:border-box}
+    canvas{display:block;width:100%;height:auto;border-radius:6px}
+    /* Provide a subtle fallback for users without canvas support */
+    .fallback{color:#fff;font-family:system-ui,Segoe UI,Roboto,Helvetica,Arial,sans-serif}
+  </style>
+</head>
+<body>
+  <div class="banner-wrap">
+    <canvas id="banner" width="1920" height="60" aria-label="DiscordFactory banner">
+      <div class="fallback">DiscordFactory | discord.gg/factorydev</div>
+    </canvas>
+  </div>
+
+  <script>
+  /*
+    Banner animation (1920x60)
+    - Abstract glowing moving blobs
+    - Text overlay "DiscordFactory | discord.gg/factorydev"
+    - Seamless loop: animation is strictly a function of time modulo LOOP (positions/colors computed from phase)
+    - Retina-aware
+  */
+  (function(){
+    const canvas = document.getElementById('banner');
+    const ctx = canvas.getContext('2d', { alpha: false });
+    const DPR = Math.max(1, window.devicePixelRatio || 1);
+    const W = 1920, H = 60; // design size
+    const LOOP = 6.0; // seconds for a full seamless cycle
+
+    // scale for high DPI
+    function resizeCanvas(){
+      canvas.width = W * DPR;
+      canvas.height = H * DPR;
+      canvas.style.height = H + 'px';
+      canvas.style.width = W + 'px';
+      ctx.setTransform(DPR,0,0,DPR,0,0);
+    }
+    resizeCanvas();
+    window.addEventListener('resize', ()=>{
+      // don't strictly need to resize to keep crispness, but handle DPR changes
+      resizeCanvas();
+    });
+
+    // Text styling
+    const label = 'DiscordFactory | discord.gg/factorydev';
+    const fontSize = 28; // px (will scale with DPR via canvas transform)
+
+    // Particles / blobs configuration
+    const blobs = [];
+    const BLOBS_COUNT = 6;
+
+    for(let i=0;i<BLOBS_COUNT;i++){
+      const phase = Math.random()*Math.PI*2;
+      const radius = 80 + Math.random()*140; // visual radius for gradient (in px)
+      const size = 160 + Math.random()*220; // how 'big' the glow is
+      const hue = Math.floor(160 + Math.random()*160); // 160..320 (cyan->magenta)
+      const speed = 0.4 + Math.random()*0.9; // multiplier for angular velocity
+      const yOffset = (0.25 + Math.random()*0.5) * H; // vertical baseline
+      blobs.push({phase, radius, size, hue, speed, yOffset});
+    }
+
+    // Utility to create radial gradient for a blob at (x,y)
+    function drawBlob(x,y,blob, phaseT){
+      const g = ctx.createRadialGradient(x, y, 0, x, y, blob.size);
+      const hue = (blob.hue + 60 * Math.sin(phaseT*2*Math.PI*blob.speed)) % 360;
+      const a = 0.12 + 0.08*Math.sin(phaseT*2*Math.PI*blob.speed + blob.phase);
+      g.addColorStop(0, `hsla(${hue}, 90%, 60%, ${0.85*a})`);
+      g.addColorStop(0.25, `hsla(${hue}, 85%, 55%, ${0.55*a})`);
+      g.addColorStop(0.6, `hsla(${hue}, 80%, 45%, ${0.12*a})`);
+      g.addColorStop(1, `hsla(${hue}, 80%, 40%, 0)`);
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, blob.size, 0, Math.PI*2);
+      ctx.fill();
+    }
+
+    // Draw subtle textured background (dark noise) using low-opacity vertical gradient
+    function drawBackground(){
+      // base
+      ctx.fillStyle = '#07070a';
+      ctx.fillRect(0,0,W,H);
+
+      // subtle horizontal gradient
+      const g = ctx.createLinearGradient(0,0,W,0);
+      g.addColorStop(0, 'rgba(255,255,255,0.01)');
+      g.addColorStop(0.5, 'rgba(255,255,255,0.02)');
+      g.addColorStop(1, 'rgba(0,0,0,0.02)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0,0,W,H);
+    }
+
+    // Main render loop
+    let last = performance.now();
+    function render(now){
+      const dt = (now - last)/1000; last = now;
+      const t = (now/1000) % LOOP; // seconds into the loop
+      const phaseT = t / LOOP; // 0..1
+
+      // clear + background
+      drawBackground();
+
+      // draw blobs. Positions are functions of phaseT so they repeat exactly every LOOP seconds
+      for(let i=0;i<BLOBS_COUNT;i++){
+        const b = blobs[i];
+        // horizontal movement: make them travel across with wrapping via sine so endpoints match
+        const angle = (phaseT * Math.PI*2 * b.speed) + b.phase;
+        const x = (W/2) + Math.sin(angle) * b.radius;
+        const y = b.yOffset + Math.cos(angle*0.7 + b.phase) * (H*0.18);
+        drawBlob(x,y,b, phaseT);
+      }
+
+      // Add a soft vignette to keep edges darker
+      const vignette = ctx.createLinearGradient(0,0,W,0);
+      vignette.addColorStop(0, 'rgba(0,0,0,0.25)');
+      vignette.addColorStop(0.08, 'rgba(0,0,0,0)');
+      vignette.addColorStop(0.92, 'rgba(0,0,0,0)');
+      vignette.addColorStop(1, 'rgba(0,0,0,0.25)');
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0,0,W,H);
+
+      // Draw text overlay
+      ctx.font = `600 ${fontSize}px Inter, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+
+      // Text shadow: draw a faint glow under the text to integrate with blobs
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fillText(label, W/2, H/2 + 1);
+      ctx.restore();
+
+      // Animated gradient text
+      const grad = ctx.createLinearGradient(0, 0, W, 0);
+      const shift = (phaseT * W) % W;
+      grad.addColorStop(0, `hsla(${200 + 40*Math.sin(phaseT*6)}, 90%, 70%, 1)`);
+      grad.addColorStop(0.5, `hsla(${300 + 60*Math.sin(phaseT*4)}, 90%, 75%, 1)`);
+      grad.addColorStop(1, `hsla(${180 + 40*Math.sin(phaseT*5)}, 90%, 70%, 1)`);
+
+      ctx.fillStyle = grad;
+      ctx.globalAlpha = 0.85 + 0.15*Math.sin(phaseT * Math.PI*2);
+      ctx.fillText(label, W/2, H/2);
+      ctx.globalAlpha = 1;
+
+      // Side sweep animations (enhanced with multiple passes)
+      ctx.save();
+
+      const sweepCount = 3; // number of sweeps
+      for(let i=0;i<sweepCount;i++){
+        const offset = i * 0.25; // stagger them
+        const localPhase = (phaseT + offset) % 1;
+        const sweepWidth = 140 + i*40;
+        const sweepX = (localPhase * (W + sweepWidth*2)) - sweepWidth;
+
+        const sweepGrad = ctx.createLinearGradient(sweepX, 0, sweepX + sweepWidth, 0);
+        sweepGrad.addColorStop(0, 'rgba(255,255,255,0)');
+        sweepGrad.addColorStop(0.5, `rgba(255,255,255,${0.15 + i*0.05})`);
+        sweepGrad.addColorStop(1, 'rgba(255,255,255,0)');
+
+        ctx.globalAlpha = 0.08 + i*0.04;
+        ctx.fillStyle = sweepGrad;
+        ctx.fillRect(0, 0, W, H);
+      }
+
+      // Edge glow pulsing
+      const edgeGlow = ctx.createLinearGradient(0,0,W,0);
+      const glowA = 0.04 + 0.03*Math.sin(phaseT * Math.PI*2 * 3);
+      edgeGlow.addColorStop(0, `rgba(140,180,255,${glowA})`);
+      edgeGlow.addColorStop(0.5, 'rgba(0,0,0,0)');
+      edgeGlow.addColorStop(1, `rgba(140,180,255,${glowA})`);
+      ctx.fillStyle = edgeGlow;
+      ctx.fillRect(0,0,W,H);
+
+      ctx.restore();
+
+      // Optionally draw subtle dividing line at bottom
+      ctx.fillStyle = 'rgba(255,255,255,0.03)';
+      ctx.fillRect(0, H - 1, W, 1);
+
+      requestAnimationFrame(render);
+    }
+
+    // Start
+    requestAnimationFrame((t)=>{ last = t; requestAnimationFrame(render); });
+
+    // Offer a way to export a single-frame snapshot (for debugging / thumbnails)
+    window.bannerSnapshot = function(){
+      return canvas.toDataURL('image/png');
+    };
+  })();
+  </script>
+</body>
+</html>
